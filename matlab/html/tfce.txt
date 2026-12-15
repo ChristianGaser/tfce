@@ -49,6 +49,7 @@
         <li><b>Any second-level SPM design</b>: one-sample, two-sample, paired, correlation, one-way and factorial ANOVA, repeated-measures ANOVA, ANCOVA, interactions.</li>
         <li><b>Three ways of handling nuisance variables</b>: Draper-Stoneman, Smith (the default when nuisance variables are present), and Freedman-Lane. See <a href="matlab:web('https://doi.org/10.1016/j.neuroimage.2014.01.060','-browser');">Winkler et al. 2014</a>.</li>
         <li><b>Exchangeability blocks</b> for longitudinal and repeated-measures designs, so that data are only ever permuted within the blocks they may be permuted within.</li>
+        <li><b>Covariates in longitudinal designs</b> are kept in the model. One that is constant within subjects (TIV, sex) is absorbed by the subject effects and changes nothing; one that varies within subjects is an ordinary nuisance variable. A covariate <i>of interest</i>, such as time coded as a covariate, is valid with two time points per subject. With three or more it assumes the same slope in every subject, and the toolbox warns about it.</li>
         <li><b>Sign-flipping</b> for one-sample designs, permutation for everything else - chosen automatically.</li>
         <li><b>Voxel- and vertex-wise covariates</b>, so that the design matrix may differ at every element.</li>
         <li><b>Surfaces and TBSS</b>: surface meshes use the mesh adjacency rather than a voxel grid, and TBSS data use the 2D-optimised TFCE parameters.</li>

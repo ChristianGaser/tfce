@@ -86,6 +86,11 @@ same way SPM reads its own.
   variables are present), and Freedman-Lane. See [Winkler et al. 2014](https://doi.org/10.1016/j.neuroimage.2014.01.060).
 - **Exchangeability blocks** for longitudinal and repeated-measures designs, so that data are only
   ever permuted within the blocks they may be permuted within.
+- **Covariates in longitudinal designs** are kept in the model. One that is constant within subjects
+  (TIV, sex) is absorbed by the subject effects and changes nothing; one that varies within subjects
+  is an ordinary nuisance variable. A covariate *of interest*, such as time coded as a covariate, is
+  valid with two time points per subject. With three or more it assumes the same slope in every
+  subject, and the toolbox warns about it.
 - **Sign-flipping** for one-sample designs, permutation for everything else - chosen automatically.
 - **Voxel- and vertex-wise covariates**: a covariate given as one image per subject, so that the
   design matrix differs at every element.

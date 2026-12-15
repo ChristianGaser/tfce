@@ -285,9 +285,32 @@ if repeated_anova
     return
   end
 
+  % Covariates are kept in the model either way, so say what each one does instead
+  % of warning about all of them. A covariate that is constant within every
+  % subject lies in the space of the subject effects and changes no estimable
+  % contrast. One that varies within subjects is an ordinary nuisance variable
+  % (Draper-Stoneman within subjects is calibrated for it, val_repeated_covariate),
+  % unless a contrast tests it, which is checked per contrast below. A voxel-wise
+  % covariate only has placeholder values in the design and is left out here.
   if ~isempty(xX.iC)
-    fprintf('\nWarning: Covariates are not recommended for repeated measures Anova and will not properly work.\n');
-    fprintf('Please remove any covariates from your longitudinal design.\n\n');
+    cols_skip = [];
+    if voxel_covariate && isfield(SPM.xC(voxel_covariate),'cols')
+      cols_skip = SPM.xC(voxel_covariate).cols;
+    end
+    [cov_absorbed, cov_varying] = classify_block_covariates(xX.X, xX.iC, ...
+        exch_block_labels, cols_skip);
+
+    if ~isempty(cov_absorbed)
+      fprintf('\nNote: Covariates that are constant within subjects: %s\n', ...
+          design_column_names(xX, cov_absorbed));
+      fprintf('They are fully explained by the subject effects, have no influence on the results\n');
+      fprintf('and can be removed from the design.\n');
+    end
+    if ~isempty(cov_varying)
+      fprintf('\nNote: Covariates that vary within subjects: %s\n', ...
+          design_column_names(xX, cov_varying));
+      fprintf('They stay in the model and are not permuted when they are nuisance variables.\n');
+    end
   end
 
   fprintf('\nPlease note that permutation is only done within subjects for repeated Anova.\n');
@@ -717,7 +740,22 @@ for con = 1:length(Ic0)
   fprintf('%d ',unique(cell2mat(ind_exch_blocks)));
   fprintf('\n');
   fprintf('# of conditions: %d\n',n_cond);
-           
+
+  % A covariate of interest is permuted within subjects. With two data points per
+  % subject that is a sign flip and stays valid even if the effect of the
+  % covariate differs between subjects. With three or more it assumes that the
+  % effect (typically the slope over time) is the same in every subject:
+  % subject-specific slopes break the exchangeability within subjects and make
+  % the test liberal, and the parametric test with it (val_repeated_covariate).
+  if repeated_anova && covariate_slopes_at_risk(xX.iC, ind_X, exch_block_labels_data_defined)
+    fprintf('\nWarning: This contrast tests a covariate that is permuted within subjects, and some\n');
+    fprintf('subjects have 3 or more data points. This assumes that the effect of the covariate\n');
+    fprintf('(e.g. the slope over time) is the same for every subject. If it differs between\n');
+    fprintf('subjects, the test is liberal, and so is the parametric SPM test. A safer alternative\n');
+    fprintf('is to estimate the effect (e.g. the slope) for each subject and to compare these\n');
+    fprintf('images in a one- or two-sample design.\n\n');
+  end
+
   % partition the design into effects of interest and nuisance, and settle on
   % the method used to deal with the nuisance variables
   [Rz, nuisance_method, str_permutation_method] = get_nuisance_method(xX, ...
@@ -2041,6 +2079,75 @@ case 1
 case 2
   str_permutation_method = 'Smith';
 end
+
+%---------------------------------------------------------------
+function [absorbed, varying] = classify_block_covariates(X, iC, block_labels, cols_skip)
+% Sort the covariates of a design with subject blocks by whether they vary within
+% the blocks.
+%
+% X            - design matrix
+% iC           - covariate columns
+% block_labels - block (subject) of each row
+% cols_skip    - columns to leave out (voxel-wise covariates)
+%
+% absorbed     - covariate columns that are constant within every block. They lie
+%                in the space spanned by the block indicators, so they change no
+%                contrast that is still estimable once the blocks are modelled.
+% varying      - covariate columns that vary within at least one block
+
+absorbed = [];
+varying  = [];
+block_labels = block_labels(:);
+
+for j = setdiff(iC(:)', cols_skip(:)')
+  x   = X(:,j);
+  tol = 1e-8*max(1, max(abs(x)));
+
+  % range of the column within each block
+  range_blk = accumarray(block_labels, x, [], @max) - accumarray(block_labels, x, [], @min);
+
+  if all(range_blk <= tol)
+    absorbed(end+1) = j; %#ok<AGROW>
+  else
+    varying(end+1) = j; %#ok<AGROW>
+  end
+end
+
+%---------------------------------------------------------------
+function at_risk = covariate_slopes_at_risk(iC, ind_X, block_labels)
+% True if a contrast tests covariates that are permuted within blocks of three or
+% more data points.
+%
+% iC           - covariate columns
+% ind_X        - columns the contrast is defined on
+% block_labels - block of each data point the contrast is defined for
+%
+% Within a block of two, permuting a covariate flips the sign of its within-block
+% difference. That keeps the test valid even if the effect of the covariate
+% differs between blocks: exact for a single slope, at worst conservative for a
+% difference of slopes. Within a block of three or more the permutation relies on
+% the effect being the same in every block, and is liberal if it is not.
+
+at_risk = false;
+if isempty(iC) || isempty(ind_X) || isempty(block_labels) || ~all(ismember(ind_X, iC))
+  return
+end
+
+at_risk = max(accumarray(block_labels(:), 1)) >= 3;
+
+%---------------------------------------------------------------
+function str = design_column_names(xX, cols)
+% names of design columns for messages, with the column number as fallback
+
+names = cell(1, numel(cols));
+for k = 1:numel(cols)
+  if isfield(xX,'name') && numel(xX.name) >= cols(k) && ~isempty(xX.name{cols(k)})
+    names{k} = xX.name{cols(k)};
+  else
+    names{k} = sprintf('column %d', cols(k));
+  end
+end
+str = strjoin(names, ', ');
 
 %---------------------------------------------------------------
 function exch_block_labels = load_exch_blocks(f, n_data)

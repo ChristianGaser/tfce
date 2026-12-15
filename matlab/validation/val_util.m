@@ -38,7 +38,14 @@ switch lower(action)
       name = varargin{k};
       idx  = [];
       for i = 1:numel(starts)
-        if ~isempty(regexp(lines{starts(i)}, ['[=\s]' name '\s*\('], 'once'))
+        % the name can sit on a continuation line of a long signature
+        sig = lines{starts(i)};
+        j   = starts(i);
+        while ~isempty(regexp(lines{j}, '\.\.\.\s*$', 'once')) && j < numel(lines)
+          j   = j + 1;
+          sig = [regexprep(sig, '\.\.\.\s*$', ' ') lines{j}];
+        end
+        if ~isempty(regexp(sig, ['[=\s]' name '\s*\('], 'once'))
           idx = i; break
         end
       end

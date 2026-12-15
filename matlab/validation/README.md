@@ -25,6 +25,7 @@ ships rather than a copy of it that could drift.
 | `val_sequential` | Stopping early once the image is decisively null reaches the same answer as running every permutation, keeps the false-positive rate at alpha, and never cuts short an image that is significant or borderline. |
 | `val_half_permutations` | The half-permutation shortcut is lossless, and correctly refuses unbalanced designs. |
 | `val_nuisance` | Draper-Stoneman, Freedman-Lane and Smith all control the false-positive rate, including when the nuisance variable is correlated with the effect of interest. |
+| `val_repeated_covariate` | In a repeated-measures design a covariate that is constant within subjects is recognised as absorbed by the subject effects and leaves the statistic unchanged; one that varies within subjects is kept, and as a nuisance variable it is calibrated under within-subject Draper-Stoneman. A covariate of interest is calibrated with two data points per subject, and is liberal with three or more when subjects differ in slope - the one case `tfce_estimate_stat` warns about. |
 | `val_calibration` | The warning that fires when the permutation null is too narrow can actually fire, and fires in the right direction. Both of those were false. |
 | `val_glm_fast` | The accelerated GLM returns exactly the statistic `calc_GLM` returns, for t- and F-contrasts under all three nuisance methods, and refuses itself when its algebraic precondition does not hold. |
 | `val_voxel_covariate` | The voxel-/vertex-wise covariate path controls the false-positive rate for t- and F-contrasts, both when the covariate is the effect of interest and when it is a nuisance. Its batched solve returns what the per-voxel pseudoinverse loop returns, hands rank-deficient elements back to `pinv`, shrinks `ResMS` towards the maximum over all elements, and permutes a multi-column covariate whenever any of its columns is tested. Also reports its cost. |
@@ -190,6 +191,22 @@ supported, which the path used to refuse outright: replacing the contrast by an
 orthonormal basis of its column space leaves ESS unchanged and makes the middle
 matrix invertible, so the `pinv` of the textbook formula becomes a batched solve.
 The F of a 1-df contrast is checked against the square of its t.
+
+**Covariates in repeated-measures designs.** These used to draw a blanket warning that they "will
+not properly work". They are in fact kept in the model, and what they do depends on how they vary.
+A covariate that is constant within every subject (TIV, sex, age at baseline) lies in the space
+spanned by the subject columns, so it cannot change any contrast that is estimable once the subjects
+are modelled; the statistic is identical to the one without it. One that varies within subjects is
+an ordinary nuisance variable: Draper-Stoneman leaves it attached to its scan and permutes the
+columns of interest within subjects, which stays calibrated even when the covariate is correlated
+with time. The one real failure is a covariate *of interest*, typically time coded as a covariate.
+With two data points per subject a within-subject permutation is a sign flip of the subject's
+difference and stays valid even if subjects differ in slope (exact for one slope, at worst
+conservative for a slope difference with a strong common slope). With three or more it relies on
+every subject having the same slope; with a slope SD of 0.5 per year against a scan noise of 1 the
+false-positive rate reaches ~0.10. OLS reaches the same, so this is the model and not the
+permutation, and the parametric-vs-permutation discrepancy check cannot see it. `tfce_estimate_stat`
+now warns for that case only and says which covariates are absorbed and which are kept.
 
 **The permutation-null warning.** The check that warns when the permutation null is too narrow had
 two independent faults, and `val_calibration` pins both.
